@@ -4,8 +4,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+var mountPointEscapes = strings.NewReplacer(`\`, `\134`, " ", `\040`, "\t", `\011`, "\n", `\012`)
 
 func withoutPath(t *testing.T) {
 	t.Helper()
@@ -30,7 +33,7 @@ func windowsDrive(t *testing.T, binary string) string {
 }
 
 func driveLine(point string) string {
-	return `56 24 0:52 / ` + point + ` rw,noatime - 9p C:\134 rw,dirsync,aname=drvfs;path=C:\;uid=1000;gid=1000`
+	return `56 24 0:52 / ` + mountPointEscapes.Replace(point) + ` rw,noatime - 9p C:\134 rw,dirsync,aname=drvfs;path=C:\;uid=1000;gid=1000`
 }
 
 func TestSystemBinaryPrefersPath(t *testing.T) {
@@ -50,7 +53,7 @@ func TestSystemBinaryFindsTheDriveWithoutPath(t *testing.T) {
 	mountInfo(t, rootMount, driveLine(drive))
 	got, ok := SystemBinary("rundll32.exe")
 	want := filepath.Join(drive, "Windows", "System32", "rundll32.exe")
-	if !ok || got != want {
+	if !ok || filepath.Clean(got) != want {
 		t.Fatalf("SystemBinary = %q, %v; want %q", got, ok, want)
 	}
 }
@@ -58,7 +61,7 @@ func TestSystemBinaryFindsTheDriveWithoutPath(t *testing.T) {
 func TestSystemBinaryIgnoresLinuxMounts(t *testing.T) {
 	withoutPath(t)
 	drive := windowsDrive(t, "rundll32.exe")
-	mountInfo(t, rootMount, `60 24 0:60 / `+drive+` rw,relatime - ext4 /dev/sdd rw`)
+	mountInfo(t, rootMount, `60 24 0:60 / `+mountPointEscapes.Replace(drive)+` rw,relatime - ext4 /dev/sdd rw`)
 	if got, ok := SystemBinary("rundll32.exe"); ok {
 		t.Fatalf("SystemBinary = %q on a Linux mount", got)
 	}
